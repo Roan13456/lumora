@@ -71,12 +71,14 @@ setup)
   step "administrator part"
   time sudo bash "$HOME/.local/share/lumora/setup/setup.sh" install
   systemctl is-active lumora-driver.service lumora-keys.socket
-  podman images -q | wc -l
   keyboard_checks
   key_checks
-  step "a new kernel: rebuilt by the boot service itself"
+  step "a new kernel, and no compiler: rebuilt by the boot service in a container"
+  sudo mv /usr/bin/gcc /usr/bin/gcc.away
   sudo rm -rf /var/lib/lumora/driver /run/lumora-driver.loaded
   sudo systemctl restart lumora-driver.service
+  sudo mv /usr/bin/gcc.away /usr/bin/gcc
+  sudo journalctl -b --no-pager -o cat -u lumora-driver.service | grep "temporary container"
   sudo ls -Z "/var/lib/lumora/driver/$(uname -r)"
   sleep 2
   $L devices | grep -q "Laptop keyboard"

@@ -55,7 +55,7 @@ impl Setup {
                 if self.running.is_some() {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Setting up. This can take a few minutes the first time; you can keep using the computer.");
+                        ui.label("Setting up. This takes about a minute; you can keep using the computer.");
                     });
                 } else {
                     ui.label("Keeps laptop keyboard lighting working after a restart and lets key effects work. \

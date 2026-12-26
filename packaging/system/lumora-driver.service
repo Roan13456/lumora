@@ -7,7 +7,7 @@ Type=oneshot
 RemainAfterExit=yes
 Environment=HOME=/root
 ExecStart=/usr/local/bin/lumora-driver load
-# After a kernel update the driver is rebuilt, which can need the internet.
+# After a kernel update the driver is rebuilt, which takes some seconds.
 TimeoutStartSec=20min
 Restart=on-failure
 RestartSec=60

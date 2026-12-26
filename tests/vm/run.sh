@@ -34,7 +34,7 @@ in_vm() { ssh "${o[@]}" -p 2222 tester@127.0.0.1 "$@"; }
 wait_up() { for _ in $(seq 60); do in_vm true 2>/dev/null && return; sleep 3; done; tail -30 serial.log; return 1; }
 wait_up
 in_vm 'sudo dnf -y -q install "kernel-devel-$(uname -r)" "kernel-modules-$(uname -r)" podman python3-evdev audit systemd-container &&
-  sudo loginctl enable-linger tester && ! command -v gcc'
+  sudo loginctl enable-linger tester' | tail -3
 scp -q "${o[@]}" -P 2222 "$archive" "$here/inside.sh" tester@127.0.0.1:
 in_vm bash inside.sh setup
 in_vm sudo systemctl reboot || true
