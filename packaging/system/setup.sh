@@ -29,6 +29,7 @@ install)
   sed "s/chgrp lumora/chgrp $group/; s/^# .*/# Lets $user change keyboard and light bar colors./" "$here/60-lumora.rules" >"$rule"
   chmod 644 "$rule" "$units/lumora-keys.socket"
   if command -v restorecon >/dev/null; then
+    restorecon -F /usr/local/bin /usr/local/share || true
     restorecon -RF /usr/local/bin/lumora-keys /usr/local/bin/lumora-driver "$share" "$rule" "$units"/lumora-* || true
   fi
 

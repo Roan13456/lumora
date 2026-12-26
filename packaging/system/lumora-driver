@@ -18,10 +18,11 @@ build() {
   trap "rm -rf '$work'" EXIT
   cp "$share/lumora_clevo.c" "$share/Kbuild" "$work/"
   echo "Building the keyboard driver for kernel $kernel"
-  if command -v gcc >/dev/null && command -v make >/dev/null; then
-    make -C "$headers" M="$work" modules >"$work/log" 2>&1 || { tail -15 "$work/log" >&2; fail "The build failed."; }
-  else
-    command -v podman >/dev/null || fail "Neither gcc nor podman is available."
+  # With the system's own compiler if there is one, else in a container.
+  if ! command -v gcc >/dev/null || ! command -v make >/dev/null ||
+    ! make -C "$headers" M="$work" modules >"$work/log" 2>&1; then
+    command -v podman >/dev/null || { tail -15 "$work/log" >&2 || true; fail "The driver could not be built."; }
+    echo "Using a temporary container with build tools"
     fedora=$(. /etc/os-release && echo "$VERSION_ID")
     image="registry.fedoraproject.org/fedora:$fedora"
     podman image exists "$image" || had=0

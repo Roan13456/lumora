@@ -18,12 +18,16 @@ jobs:
         run: |
           image=ghcr.io/ublue-os/bazzite:stable
           podman pull -q $image
-          podman run --rm $image bash -c 'command -v podman pkexec; command -v gcc || echo "no gcc"; ls -Zd /usr/local /usr/local/bin'
+          podman run --rm $image bash -c 'command -v podman pkexec; for t in gcc make; do command -v $t || echo "no $t"; done'
           id=$(podman create $image)
           sudo mkdir -p /usr/src/kernels && sudo chown "$USER" /usr/src/kernels
           podman cp "$id:/usr/src/kernels/." /usr/src/kernels/
           echo "KERNEL=$(ls /usr/src/kernels | head -1)" >> "$GITHUB_ENV"
           echo "FEDORA=$(podman run --rm $image bash -c '. /etc/os-release; echo $VERSION_ID')" >> "$GITHUB_ENV"
+      - name: Build with the tools Bazzite has itself
+        run: |
+          podman run --rm -v "$PWD/packaging/clevo-driver:/src:ro" ghcr.io/ublue-os/bazzite:stable bash -c '
+            mkdir /tmp/w && cp /src/* /tmp/w && make -C /usr/src/kernels/* M=/tmp/w modules && ls -l /tmp/w/*.ko' || echo "::warning::needs the container fallback"
       - run: BUILDER=podman bash packaging/clevo-driver/try.sh --build-only
       - run: modinfo ~/.cache/lumora/clevo-driver/lumora_clevo.ko
   fedora-vm:
