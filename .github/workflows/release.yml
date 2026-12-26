@@ -1,0 +1,61 @@
+# Pushing a tag such as v0.1.0 builds all packages and publishes them as a release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the version
+        shell: bash
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked
+      - name: Collect files
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          if [ "$RUNNER_OS" = Windows ]; then N="lumora-$V-windows-x86_64"; X=.exe; else N="lumora-$V-linux-x86_64"; X=; fi
+          mkdir -p out "$N/target/release"
+          cp -r README.md LICENSE docs packaging probe examples "$N/"
+          cp target/release/lumora$X target/release/lumorad$X target/release/lumora-gui$X "$N/target/release/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "out/$N.zip" "$N"
+          else
+            tar czf "out/$N.tar.gz" "$N"
+            python3 tests/e2e.py target/release
+            packaging/build-deb.sh
+            sudo apt-get update -q && sudo apt-get install -y -q rpm
+            rpmbuild -bb packaging/fedora/lumora.spec --define "_src $PWD" --define "_topdir $PWD/rpm" --define "dist %{nil}"
+            mv ./*.deb rpm/RPMS/x86_64/*.rpm out/
+            cp probe/probe-linux.py probe/probe-windows.ps1 out/
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ runner.os }}
+          path: out/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --prerelease \
+            --title "Lumora ${GITHUB_REF_NAME#v}" --notes-file packaging/release-notes.md

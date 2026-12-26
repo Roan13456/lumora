@@ -5,8 +5,12 @@ One lightweight program for the RGB lighting of laptops and desktops, on Linux
 no update checks. "Lumora" is a working name.
 
 **Status: early.** The service, command line and window work on Linux and are
-tested against a real OpenRGB server with simulated devices. The Windows
-version compiles but has not been run yet. No physical device has been tested.
+tested against a real OpenRGB server with simulated devices. On Windows the
+service and command line pass an automatic smoke test; the window, tray icon
+and live modes have not been tried there. No physical device has been tested.
+
+Downloads for each system are under
+[Releases](https://github.com/Roan13456/lumora/releases).
 
 | Program | What it is |
 |---|---|
