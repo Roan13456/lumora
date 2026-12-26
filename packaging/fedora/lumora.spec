@@ -1,7 +1,7 @@
 # From the repository root, after `cargo build --release`:
 #   rpmbuild -bb packaging/fedora/lumora.spec --define "_src $PWD"
 Name:           lumora
-Version:        0.1.1
+Version:        0.1.2
 Release:        1%{?dist}
 Summary:        Lightweight RGB lighting control for laptops and desktops
 License:        GPL-2.0-or-later
