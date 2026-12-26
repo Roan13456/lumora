@@ -1,0 +1,20 @@
+# Build from a checkout: cd packaging/arch && makepkg -si
+pkgname=lumora
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Lightweight RGB lighting control for laptops and desktops"
+arch=(x86_64)
+license=(GPL-2.0-or-later)
+depends=(gcc-libs libglvnd libxkbcommon systemd)
+makedepends=(cargo)
+optdepends=('openrgb: desktop hardware' 'libpulse: music visualizer')
+options=(!lto)
+
+build() {
+  cd "$startdir/../.."
+  CARGO_TARGET_DIR="$srcdir/target" cargo build --release --locked
+}
+package() {
+  cd "$startdir/../.."
+  CARGO_TARGET_DIR="$srcdir/target" DESTDIR="$pkgdir" sh packaging/install.sh
+}

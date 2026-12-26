@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Lumora
+Comment=RGB lighting control
+Exec=lumora-gui
+Icon=preferences-desktop-color
+Categories=Settings;HardwareSettings;
+Terminal=false
+StartupWMClass=lumora

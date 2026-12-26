@@ -1,0 +1,36 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked
+      - if: runner.os == 'Linux'
+        run: |
+          python3 -m unittest probe/test_probe.py
+          python3 tests/e2e.py target/release
+      - if: runner.os == 'Windows'
+        name: Smoke test
+        shell: pwsh
+        run: |
+          $L = "target\release\lumora.exe"
+          & $L start; if ($LASTEXITCODE) { exit 1 }
+          & $L set red; if ($LASTEXITCODE) { exit 1 }
+          & $L status
+          & $L quit; if ($LASTEXITCODE) { exit 1 }
+          powershell -ExecutionPolicy Bypass -File probe\probe-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumora-${{ runner.os }}
+          path: |
+            target/release/lumora
+            target/release/lumorad
+            target/release/lumora-gui
+            target/release/*.exe

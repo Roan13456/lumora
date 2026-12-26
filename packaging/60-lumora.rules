@@ -1,0 +1,3 @@
+# Lets members of the group "lumora" change keyboard and light bar colors.
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="*kbd_backlight*|*lightbar*", TEST=="multi_intensity", \
+  RUN+="/bin/sh -c 'cd /sys%p && chgrp lumora multi_intensity brightness && chmod g+w multi_intensity brightness'"
