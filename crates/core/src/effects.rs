@@ -69,7 +69,7 @@ impl Mode {
         const C: Rgb = Rgb(0, 170, 255);
         const P: Rgb = Rgb(150, 0, 255);
         match self {
-            Mode::Static | Mode::Breathing | Mode::Comet | Mode::KeyRipple | Mode::KeyFade => &[C],
+            Mode::Static | Mode::Breathing | Mode::Comet | Mode::KeyFade => &[C],
             Mode::Strobe => &[Rgb::WHITE],
             Mode::Wave => &[C, P],
             Mode::Rain => &[Rgb(40, 120, 255)],
@@ -158,6 +158,11 @@ pub struct KeyPress {
     pub x: f32,
     pub y: f32,
     pub at: f32,
+    /// Counts up with every press, so that each one can get its own color.
+    pub number: u32,
+    /// The same, but at most three times per second, for lights that change as
+    /// a whole: fast typing must not make them flicker.
+    pub calm_number: u32,
 }
 
 /// Live data for the reactive modes. The service only fills what is in use.
@@ -168,6 +173,9 @@ pub struct Inputs {
     pub presses: Vec<KeyPress>,
     /// Presses per key position (thousandths) for the heatmap.
     pub key_counts: HashMap<(u16, u16), u32>,
+    number: u32,
+    calm_number: u32,
+    calm_at: f32,
     /// Sound level per frequency band, 0..1, bass first.
     pub bands: [f32; BANDS],
     /// Screen colors, row by row. Empty until the first capture.
@@ -184,7 +192,13 @@ impl Inputs {
         if self.presses.len() >= 32 {
             self.presses.remove(0);
         }
-        self.presses.push(KeyPress { x, y, at });
+        self.number = self.number.wrapping_add(1);
+        // `at` can start over from zero, see the service.
+        if !(0.0..0.34).contains(&(at - self.calm_at)) {
+            self.calm_number = self.calm_number.wrapping_add(1);
+            self.calm_at = at;
+        }
+        self.presses.push(KeyPress { x, y, at, number: self.number, calm_number: self.calm_number });
         *self.key_counts.entry(((x * 1000.0) as u16, (y * 1000.0) as u16)).or_default() += 1;
     }
     pub fn expire(&mut self, now: f32) {
@@ -195,10 +209,10 @@ impl Inputs {
 /// Whether the mode's output can change without new input.
 pub fn is_moving(spec: &EffectSpec, inputs: &Inputs) -> bool {
     match spec.mode {
-        // The last four are redrawn when a new reading arrives.
-        Mode::Static | Mode::Heatmap | Mode::Music | Mode::ScreenMatch => false,
+        // Most of these are redrawn when a new reading arrives.
+        Mode::Static | Mode::Music | Mode::ScreenMatch => false,
         Mode::CpuTemperature | Mode::GpuTemperature => false,
-        Mode::KeyRipple | Mode::KeyFade => !inputs.presses.is_empty(),
+        Mode::KeyRipple | Mode::KeyFade | Mode::Heatmap => !inputs.presses.is_empty(),
         _ => true,
     }
 }
@@ -210,6 +224,8 @@ pub fn render(spec: &EffectSpec, t: f32, leds: &[Led], inp: &Inputs, out: &mut V
     let rate = spec.rate();
     let s = t * rate;
     let max_count = inp.key_counts.values().copied().max().unwrap_or(0).max(1) as f32;
+    // One light for the entire device, e.g. a keyboard with a single zone.
+    let whole = leds.len() == 1 && leds[0].half_w > 0.45;
     out.clear();
     out.extend(leds.iter().enumerate().map(|(i, l)| match spec.mode {
         Mode::Static => pal[i % pal.len()],
@@ -281,29 +297,47 @@ pub fn render(spec: &EffectSpec, t: f32, leds: &[Led], inp: &Inputs, out: &mut V
             let star = if a < 0.45 { tw } else { 0.0 };
             Rgb(2, 3, 16).mix(first, star)
         }
+        // One light for the whole keyboard cannot show where a key was. It
+        // glows in a new color per press and stays lit while typing goes on.
+        Mode::KeyRipple if whole => {
+            let (mut c, mut k) = (Rgb::BLACK, 0f32);
+            for (n, p) in inp.presses.iter().enumerate() {
+                let age = t - p.at;
+                let own = nth_color(pal, p.calm_number);
+                c = if n == 0 { own } else { c.mix(own, age / 0.3) };
+                k = k.max(glow(age, rate));
+            }
+            c.scale(k)
+        }
         Mode::KeyRipple => {
-            let mut k = 0f32;
+            let (mut c, mut k) = (Rgb::BLACK, 0f32);
             for p in &inp.presses {
                 let age = t - p.at;
                 let ring = (distance(l, p) - age * 0.8 * rate).abs();
-                k = k.max((1.0 - ring / 0.12).max(0.0) * (1.0 - age / PRESS_LIFE).max(0.0));
-            }
-            pick(pal, l.x, first).scale(k)
-        }
-        Mode::KeyFade => {
-            let mut k = 0f32;
-            for p in &inp.presses {
-                if distance(l, p) < 0.04 {
-                    k = k.max(1.0 - (t - p.at) * rate / PRESS_LIFE);
+                let own = (1.0 - ring / 0.12).max(0.0) * (1.0 - age / PRESS_LIFE).max(0.0);
+                if own > k {
+                    (c, k) = (nth_color(pal, p.number), own);
                 }
             }
+            c.scale(k)
+        }
+        Mode::KeyFade => {
+            let near = inp.presses.iter().filter(|p| whole || distance(l, p) < 0.04);
+            let k = near.map(|p| glow(t - p.at, rate)).fold(0.0, f32::max);
             pick(pal, l.x, first).scale(k)
+        }
+        // With a single light: the faster the typing, the hotter.
+        Mode::Heatmap if whole => {
+            // Each press swells and fades slowly, so single keys do not flicker.
+            let swell = |p: &KeyPress| 0.5 - 0.5 * ((t - p.at) / PRESS_LIFE * TAU).cos();
+            let recent: f32 = inp.presses.iter().map(swell).sum();
+            ramp(pal, (recent / 7.0).min(1.0))
         }
         Mode::Heatmap => {
             let mut sum = 0f32;
             for (&(x, y), &n) in &inp.key_counts {
-                let p = KeyPress { x: x as f32 / 1000.0, y: y as f32 / 1000.0, at: 0.0 };
-                sum = sum.max(n as f32 / max_count * (1.0 - distance(l, &p) / 0.07).max(0.0));
+                let d = distance_to(l, x as f32 / 1000.0, y as f32 / 1000.0);
+                sum = sum.max(n as f32 / max_count * (1.0 - d / 0.07).max(0.0));
             }
             ramp(pal, sum)
         }
@@ -358,10 +392,28 @@ fn pick(pal: &[Rgb], k: f32, one: Rgb) -> Rgb {
     if pal.len() > 1 { ramp(pal, k) } else { one }
 }
 
-/// Distance from a key to the area an LED covers (keyboards are about 3:1).
+/// Color of the n-th key press: the user's colors in turn, or else a hue far
+/// from the previous one (steps of the golden ratio).
+fn nth_color(pal: &[Rgb], n: u32) -> Rgb {
+    if pal.is_empty() { gradient(pal, (n % 10_000) as f32 * 0.618_034) } else { pal[n as usize % pal.len()] }
+}
+
+/// Brightness after a key press: up fast, a short hold that bridges the gaps
+/// while typing, then a fade.
+fn glow(age: f32, rate: f32) -> f32 {
+    const HOLD: f32 = 0.4;
+    let fade = (1.0 / rate).min(PRESS_LIFE - HOLD);
+    (0.5 + age * 5.0).min(1.0) * (1.0 - (age - HOLD) / fade).clamp(0.0, 1.0)
+}
+
 fn distance(l: &Led, p: &KeyPress) -> f32 {
-    let dx = ((l.x - p.x).abs() - l.half_w).max(0.0);
-    let dy = if l.x == l.y { 0.0 } else { (l.y - p.y).abs() / 3.0 };
+    distance_to(l, p.x, p.y)
+}
+
+/// Distance from a key to the area an LED covers (keyboards are about 3:1).
+fn distance_to(l: &Led, x: f32, y: f32) -> f32 {
+    let dx = ((l.x - x).abs() - l.half_w).max(0.0);
+    let dy = if l.x == l.y { 0.0 } else { (l.y - y).abs() / 3.0 };
     dx.hypot(dy)
 }
 
@@ -467,6 +519,22 @@ mod tests {
     }
 
     /// WCAG 2.3.1: no more than 3 flashes in any second, in any mode, at any speed.
+    /// Counts swings of 10% or more of full brightness, up and down again.
+    fn flashes(second: &[f32]) -> u32 {
+        let (mut low, mut high, mut flashes, mut up) = (second[0], second[0], 0, false);
+        for &b in second {
+            low = low.min(b);
+            high = high.max(b);
+            if !up && b > low + 0.1 {
+                (up, high) = (true, b);
+            } else if up && b < high - 0.1 {
+                (up, low) = (false, b);
+                flashes += 1;
+            }
+        }
+        flashes
+    }
+
     #[test]
     fn nothing_flashes_faster_than_three_per_second() {
         let l = matrix();
@@ -475,18 +543,7 @@ mod tests {
                 let s = EffectSpec { mode, speed, ..Default::default() };
                 let v: Vec<f32> = (0..1800).map(|i| light(&draw(&s, i as f32 / 60.0, &l, &Inputs::default()))).collect();
                 for second in v.windows(60) {
-                    // Count swings of 10% or more of full brightness.
-                    let (mut low, mut high, mut flashes, mut up) = (second[0], second[0], 0, false);
-                    for &b in second {
-                        low = low.min(b);
-                        high = high.max(b);
-                        if !up && b > low + 0.1 {
-                            (up, high) = (true, b);
-                        } else if up && b < high - 0.1 {
-                            (up, low) = (false, b);
-                            flashes += 1;
-                        }
-                    }
+                    let flashes = flashes(second);
                     assert!(flashes <= 3, "{mode:?} at speed {speed}: {flashes} flashes");
                 }
             }
@@ -504,5 +561,51 @@ mod tests {
         assert!(c[0].2 > 150 && c[2] == Rgb::BLACK, "{c:?}");
         inp.expire(10.0);
         assert!(!is_moving(&EffectSpec::new(Mode::KeyRipple), &inp));
+    }
+
+    /// Types `per_second` keys for three seconds and returns the colors of a
+    /// keyboard with a single light, 60 per second, for five seconds.
+    fn type_on_one_zone(mode: Mode, per_second: f32) -> Vec<Rgb> {
+        let l = Zone::line("All", 1).geometry();
+        let (mut inp, mut next, mut out) = (Inputs::default(), 0.0, vec![]);
+        for i in 0..300 {
+            let t = 1.0 + i as f32 / 60.0;
+            if t - 1.0 >= next && t < 4.0 {
+                inp.press([0.17, 0.5, 0.83][i % 3], 0.5, t);
+                next += 1.0 / per_second;
+            }
+            inp.expire(t);
+            out.push(draw(&EffectSpec::new(mode), t, &l, &inp)[0]);
+        }
+        out
+    }
+
+    #[test]
+    fn one_zone_ripple_has_a_new_color_per_press_and_fades() {
+        let c = type_on_one_zone(Mode::KeyRipple, 1.0);
+        let hue = |c: Rgb| {
+            let m = c.0.max(c.1).max(c.2) as f32;
+            [c.0, c.1, c.2].map(|v| (v as f32 / m * 4.0).round() as u8)
+        };
+        let (a, b, d) = (hue(c[25]), hue(c[85]), hue(c[145]));
+        assert!(a != b && b != d && a != d, "{a:?} {b:?} {d:?}");
+        assert_eq!(c[299], Rgb::BLACK);
+    }
+
+    #[test]
+    fn typing_never_flickers_a_one_zone_keyboard() {
+        for mode in [Mode::KeyRipple, Mode::KeyFade, Mode::Heatmap] {
+            for rate in [2.0, 3.0, 4.0, 6.0, 9.0, 14.0] {
+                let v: Vec<f32> = type_on_one_zone(mode, rate).iter().map(|c| light(&[*c])).collect();
+                let most = v.windows(60).map(flashes).max().unwrap();
+                assert!(most <= 3, "{mode:?} at {rate} keys per second: {most} flashes");
+            }
+        }
+    }
+
+    #[test]
+    fn one_zone_heatmap_follows_typing_speed() {
+        let red = |r| type_on_one_zone(Mode::Heatmap, r)[170].0;
+        assert!(red(8.0) > 200 && red(1.0) < 60, "{} {}", red(8.0), red(1.0));
     }
 }

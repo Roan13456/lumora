@@ -6,7 +6,7 @@ State of the sources: December 2026.
 
 Probed on Bazzite (BIOS FD12, Core i7-13620H): the ACPI device `CLV0001` is
 present, so **Clevo firmware controls the keyboard**. No USB controller was
-found.
+found. [Gigabyte](https://www.gigabyte.com/in/Laptop/G6--2024/sp) lists a one-zone RGB keyboard: all keys share one light.
 
 - `packaging/clevo-driver` is a small Linux driver for exactly this: lighting
   only, no fans or power settings. **It works on this laptop.** The Bazzite

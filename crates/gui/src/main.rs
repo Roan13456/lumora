@@ -334,6 +334,14 @@ impl App {
         } else {
             ui.weak("Pick a mode to take control of these lights. Until then Lumora leaves them as they are.");
         }
+        let shown = self.devices.iter().map(|d| &d.device);
+        let mut shown = shown.filter(|d| self.target == "*" || self.target.split('/').next() == Some(d.id.as_str()));
+        if let Some(d) = shown.find(|d| d.kind == lumora_core::DeviceKind::Keyboard && d.led_count() == 1) {
+            ui.weak(format!(
+                "{} has a single light for all keys, so every effect changes the whole keyboard at once.",
+                d.name
+            ));
+        }
         ui.separator();
         let mut group = "";
         let mut pick = None;
