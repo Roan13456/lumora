@@ -1,14 +1,14 @@
-# Builds the keyboard driver against the kernel headers of the current Bazzite,
-# the same way packaging/clevo-driver/try.sh does on a laptop.
-name: Clevo driver
+# Checks the laptop keyboard driver and the administrator part of the setup.
+name: Laptop setup
 on:
   workflow_dispatch:
   push:
-    paths: ["packaging/clevo-driver/**", ".github/workflows/clevo-driver.yml"]
+    paths: ["packaging/clevo-driver/**", "packaging/system/**", "packaging/bazzite/**", "tests/vm/**", ".github/workflows/clevo-driver.yml"]
 permissions:
   contents: read
 jobs:
-  bazzite:
+  bazzite-kernel:
+    name: Build the driver for the current Bazzite kernel
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -16,19 +16,24 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Take the kernel headers from the Bazzite image
         run: |
-          podman pull -q ghcr.io/ublue-os/bazzite:stable
-          podman run --rm ghcr.io/ublue-os/bazzite:stable bash -c '
-            . /etc/os-release; echo "$PRETTY_NAME"; ls /usr/src/kernels /usr/lib/modules
-            for t in gcc make podman mokutil; do command -v $t || echo "no $t"; done
-            find /usr/lib/modules -name "led-class-multicolor*"
-            K=$(ls /usr/src/kernels | head -1); grep -hE "CC_VERSION_TEXT|MODULE_SIG|LEDS_CLASS_MULTICOLOR" /usr/src/kernels/$K/.config'
-          id=$(podman create ghcr.io/ublue-os/bazzite:stable)
+          image=ghcr.io/ublue-os/bazzite:stable
+          podman pull -q $image
+          podman run --rm $image bash -c 'command -v podman pkexec; command -v gcc || echo "no gcc"; ls -Zd /usr/local /usr/local/bin'
+          id=$(podman create $image)
           sudo mkdir -p /usr/src/kernels && sudo chown "$USER" /usr/src/kernels
           podman cp "$id:/usr/src/kernels/." /usr/src/kernels/
           echo "KERNEL=$(ls /usr/src/kernels | head -1)" >> "$GITHUB_ENV"
-          echo "FEDORA=$(podman run --rm ghcr.io/ublue-os/bazzite:stable bash -c '. /etc/os-release; echo $VERSION_ID')" >> "$GITHUB_ENV"
-      - name: Build
-        run: |
-          BUILDER=podman bash packaging/clevo-driver/try.sh --build-only
-          cat ~/.cache/lumora/clevo-driver/build.log | tail -20
-          modinfo ~/.cache/lumora/clevo-driver/lumora_clevo.ko
+          echo "FEDORA=$(podman run --rm $image bash -c '. /etc/os-release; echo $VERSION_ID')" >> "$GITHUB_ENV"
+      - run: BUILDER=podman bash packaging/clevo-driver/try.sh --build-only
+      - run: modinfo ~/.cache/lumora/clevo-driver/lumora_clevo.ko
+  fedora-vm:
+    name: Install, reboot and use it in a Fedora virtual machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils cloud-image-utils acpica-tools
+      - run: sudo chmod 666 /dev/kvm
+      - run: cargo build --release --locked
+      - run: packaging/build-bazzite.sh
+      - run: tests/vm/run.sh lumora-*-bazzite-x86_64.tar.gz

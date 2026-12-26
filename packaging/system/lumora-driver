@@ -1,0 +1,62 @@
+#!/bin/bash
+# Loads Lumora's keyboard driver; builds it first if the kernel is new.
+# Started by lumora-driver.service as root.
+set -euo pipefail
+share=/usr/local/share/lumora
+cache=/var/lib/lumora/driver
+kernel=$(uname -r)
+ko="$cache/$kernel/lumora_clevo.ko"
+stamp=$(cat "$share/lumora_clevo.c" "$share/Kbuild" | sha256sum | cut -d' ' -f1)
+fail() { echo "$*" >&2; exit 1; }
+
+build() {
+  local headers="/usr/src/kernels/$kernel" work fedora image had=1
+  [ -d "$headers" ] || headers="/lib/modules/$kernel/build"
+  [ -d "$headers" ] || fail "No kernel headers found for $kernel."
+  work=$(mktemp -d /var/tmp/lumora-driver.XXXXXX)
+  # shellcheck disable=SC2064
+  trap "rm -rf '$work'" EXIT
+  cp "$share/lumora_clevo.c" "$share/Kbuild" "$work/"
+  echo "Building the keyboard driver for kernel $kernel"
+  if command -v gcc >/dev/null && command -v make >/dev/null; then
+    make -C "$headers" M="$work" modules >"$work/log" 2>&1 || { tail -15 "$work/log" >&2; fail "The build failed."; }
+  else
+    command -v podman >/dev/null || fail "Neither gcc nor podman is available."
+    fedora=$(. /etc/os-release && echo "$VERSION_ID")
+    image="registry.fedoraproject.org/fedora:$fedora"
+    podman image exists "$image" || had=0
+    podman run --rm --security-opt label=disable -v /usr/src/kernels:/usr/src/kernels:ro -v "$work:/work" "$image" \
+      bash -c "dnf -y -q install gcc make elfutils-libelf openssl-libs zlib diffutils && make -C '$headers' M=/work modules" \
+      >"$work/log" 2>&1 || { tail -15 "$work/log" >&2; fail "The build failed. It needs the internet once."; }
+    [ "$had" = 1 ] || podman rmi "$image" >/dev/null 2>&1 || true
+  fi
+  # Keep the driver of the previous kernel, in case the user goes back to it.
+  mkdir -p "$cache"
+  find "$cache" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | tail -n +3 | cut -d' ' -f2- | xargs -r rm -rf
+  install -D -m644 "$work/lumora_clevo.ko" "$ko"
+  echo "$stamp" >"$cache/$kernel/stamp"
+  chcon -R -t modules_object_t "$cache" 2>/dev/null || true
+}
+
+case "${1:-}" in
+load)
+  loaded=/run/lumora-driver.loaded
+  if [ -d /sys/module/lumora_clevo ] && [ "$(cat $loaded 2>/dev/null)" = "$stamp" ]; then exit 0; fi
+  if [ ! -f "$ko" ] || [ "$(cat "$cache/$kernel/stamp" 2>/dev/null)" != "$stamp" ]; then build; fi
+  if [ -d /sys/module/lumora_clevo ]; then rmmod lumora_clevo; fi
+  modprobe led-class-multicolor
+  if ! insmod "$ko"; then
+    if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -q "SecureBoot enabled"; then
+      fail "Secure Boot is on, so Linux refuses this unsigned driver."
+    fi
+    fail "The kernel did not accept the driver."
+  fi
+  echo "$stamp" >"$loaded"
+  # A running Lumora has to look for the keyboard again.
+  user=$(cat "$share/user")
+  if [ -S "/run/user/$(id -u "$user")/bus" ]; then
+    systemctl --user -M "$user@" try-restart lumora.service || true
+  fi
+  ;;
+*) fail "usage: lumora-driver load" ;;
+esac

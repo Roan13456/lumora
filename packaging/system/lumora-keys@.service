@@ -1,0 +1,22 @@
+[Unit]
+Description=Lumora key effects helper
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/local/bin/lumora-keys
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+DynamicUser=yes
+SupplementaryGroups=input
+DevicePolicy=closed
+DeviceAllow=char-input r
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+MemoryDenyWriteExecute=yes

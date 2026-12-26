@@ -144,7 +144,7 @@ impl Plugin for LinuxLeds {
         for (led, c) in leds.iter_mut().zip(colors) {
             led.write(*c).map_err(|e| match e.kind() {
                 ErrorKind::PermissionDenied => {
-                    "no permission to change the laptop lighting; install packaging/60-lumora.rules (see README)".into()
+                    "no permission to change the laptop lighting; use the \"Set up\" button in the Lumora window".into()
                 }
                 _ => format!("{}: {e}", led.dir.display()),
             })?;

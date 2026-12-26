@@ -1,0 +1,12 @@
+[Unit]
+Description=Lumora key effects: which third of the keyboard was pressed
+
+[Socket]
+ListenStream=/run/lumora-keys.sock
+SocketUser=@USER@
+SocketMode=0600
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

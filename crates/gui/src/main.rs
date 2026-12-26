@@ -7,6 +7,9 @@ use lumora_core::proto::{Config, DeviceEntry, Frame, Request, Status};
 use lumora_core::{Direction, EffectSpec, Layout, Mode, Rgb, ipc::Client};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+mod setup;
+
 const PREVIEW: Duration = Duration::from_millis(66);
 const REFRESH: Duration = Duration::from_secs(2);
 
@@ -24,7 +27,13 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             style(&cc.egui_ctx);
-            Ok(Box::new(App::new()))
+            #[allow(unused_mut)]
+            let mut app = App::new();
+            #[cfg(target_os = "linux")]
+            if std::env::args().any(|a| a == "--setup") {
+                app.setup.start(&cc.egui_ctx);
+            }
+            Ok(Box::new(app))
         }),
     )
 }
@@ -63,6 +72,8 @@ struct App {
     ask_strobe: bool,
     ask_keys: Option<Mode>,
     next_refresh: Instant,
+    #[cfg(target_os = "linux")]
+    setup: setup::Setup,
 }
 
 impl App {
@@ -82,6 +93,8 @@ impl App {
             ask_strobe: false,
             ask_keys: None,
             next_refresh: Instant::now(),
+            #[cfg(target_os = "linux")]
+            setup: setup::Setup::new(),
         };
         a.refresh();
         a
@@ -286,6 +299,11 @@ impl App {
     }
 
     fn messages(&mut self, ui: &mut Ui) {
+        #[cfg(target_os = "linux")]
+        if self.setup.show(ui) {
+            // Finished: look for the keyboard again and retry the key effects.
+            self.send(Request::Rescan);
+        }
         if !self.error.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.error);
         }

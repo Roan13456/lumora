@@ -10,9 +10,10 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/$N/bin"
 cp "$BIN/lumora" "$BIN/lumorad" "$BIN/lumora-gui" "$T/$N/bin/"
-cp packaging/bazzite/install.sh packaging/lumora.service packaging/lumora.desktop \
-  packaging/60-lumora.rules README.md LICENSE probe/probe-linux.py "$T/$N/"
-mkdir "$T/$N/keyboard-driver"
-cp packaging/clevo-driver/try.sh packaging/clevo-driver/lumora_clevo.c packaging/clevo-driver/Kbuild "$T/$N/keyboard-driver/"
+cp packaging/bazzite/install.sh "$T/$N/Install-Lumora.sh"
+cp packaging/lumora.service packaging/lumora.desktop README.md LICENSE probe/probe-linux.py "$T/$N/"
+mkdir "$T/$N/setup"
+cp packaging/system/* packaging/clevo-driver/lumora_clevo.c packaging/clevo-driver/Kbuild \
+  packaging/60-lumora.rules "$BIN/lumora-keys" "$T/$N/setup/"
 tar czf "$N.tar.gz" --owner=0 --group=0 -C "$T" "$N"
 echo "$N.tar.gz"
