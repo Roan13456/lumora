@@ -1,8 +1,13 @@
-# Pushing a tag such as v0.1.0 builds all packages and publishes them as a release.
+# Builds the packages for every system. They are published as a release only when
+# someone presses "Run workflow" on the Actions page or pushes a tag like v0.1.0.
+# Pushes that change the packaging just check that everything still builds.
 name: Release
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: [".github/workflows/release.yml", "packaging/**"]
 permissions:
   contents: read
 jobs:
@@ -14,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
         shell: bash
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: cargo test --workspace --locked
@@ -21,7 +27,7 @@ jobs:
       - name: Collect files
         shell: bash
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if [ "$RUNNER_OS" = Windows ]; then N="lumora-$V-windows-x86_64"; X=.exe; else N="lumora-$V-linux-x86_64"; X=; fi
           mkdir -p out "$N/target/release"
           cp -r README.md LICENSE docs packaging probe examples "$N/"
@@ -44,6 +50,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -57,5 +64,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd out && sha256sum * > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --prerelease \
-            --title "Lumora ${GITHUB_REF_NAME#v}" --notes-file packaging/release-notes.md
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          gh release create "v$V" out/* --target "$GITHUB_SHA" --prerelease \
+            --title "Lumora $V" --notes-file packaging/release-notes.md
