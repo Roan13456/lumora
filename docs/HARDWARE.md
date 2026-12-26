@@ -6,12 +6,12 @@ State of the sources: December 2026.
 
 Probed on Bazzite (BIOS FD12, Core i7-13620H): the ACPI device `CLV0001` is
 present, so **Clevo firmware controls the keyboard**. No USB controller was
-found. The number of zones is not known yet.
+found.
 
 - `packaging/clevo-driver` is a small Linux driver for exactly this: lighting
-  only, no fans or power settings. `try.sh` builds it and loads it until the
-  next restart. It passed tests in a virtual machine with simulated firmware
-  but **has not run on a real laptop yet**.
+  only, no fans or power settings. **It works on this laptop.** The Bazzite
+  download loads it at boot and rebuilds it after kernel updates
+  (`packaging/system`).
 - OpenRGB's Gigabyte laptop driver covers only Aorus 15BKF, 16X and 17X.
 - On Linux, unmodified [tuxedo-drivers](https://github.com/tuxedocomputers/tuxedo-drivers)
   refuses to load on non-TUXEDO machines unless the CPU is on a list that ends

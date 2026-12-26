@@ -94,7 +94,9 @@ after-reboot)
   key_checks
   step "uninstall"
   sudo bash "$HOME/.local/share/lumora/setup/setup.sh" remove
-  if ls -d /run/lumora-keys.sock /usr/local/bin/lumora* /etc/systemd/system/lumora* $leds 2>/dev/null; then die "leftovers"; fi
+  left=$(compgen -G "/usr/local/bin/lumora*"; compgen -G "/etc/systemd/system/*/lumora*"; compgen -G "/etc/systemd/system/lumora*"
+    for f in /run/lumora-keys.sock /usr/local/share/lumora /var/lib/lumora /etc/udev/rules.d/60-lumora.rules $leds; do [ -e "$f" ] && echo "$f"; done || true)
+  [ -z "$left" ] || die "leftovers: $left"
   ;;
 esac
 step "SELinux denials for Lumora"

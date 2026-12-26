@@ -7,7 +7,7 @@ no update checks. "Lumora" is a working name.
 **Status: early.** The service, command line and window work on Linux and are
 tested against a real OpenRGB server with simulated devices. On Windows the
 service and command line pass an automatic smoke test; the window, tray icon
-and live modes have not been tried there. No physical device has been tested.
+and live modes have not been tried there. The Gigabyte G6 KF keyboard is the only physical device tried so far.
 
 Downloads for each system are under
 [Releases](https://github.com/Roan13456/lumora/releases).
@@ -36,13 +36,21 @@ Needs a current Rust toolchain. On Linux the build itself needs only a C linker.
     packaging/build-deb.sh                    # Ubuntu package
     cd packaging/arch && makepkg -si          # Arch
     packaging/fedora/lumora.spec              # Fedora, see the comment inside
-    packaging/build-bazzite.sh                # Bazzite, installs into the home folder
+    packaging/build-bazzite.sh                # Bazzite, see "Bazzite" below
     packaging\windows\install.ps1             # Windows, no administrator needed
 
 On Linux, laptop lighting needs membership in the `lumora` group:
 `sudo usermod -aG lumora $USER`, then log out and in.
 On GNOME (default on Fedora) tray icons need the AppIndicator extension;
 everything else works without it.
+
+### Bazzite
+
+Unpack the download, double-click `Install-Lumora.sh` and choose "Execute". The
+program goes into your home folder. Its window then asks for your password once
+to set up key effects and, on tested laptops (Gigabyte G6 KF), the keyboard
+driver, which is rebuilt by itself after system updates. To uninstall, run
+`bash Install-Lumora.sh --remove`.
 
 ## Use
 
@@ -76,9 +84,13 @@ wears out.
 
 Key ripple, key fade and the heatmap have to see key presses, so they are off
 until you allow them. Lumora uses only key positions and keeps them in memory.
-On Linux your user must also be able to read `/dev/input`, usually through the
-`input` group. **Think before joining it: afterwards every program you run can
-read everything you type.**
+
+On Linux with the Bazzite download, a small system helper (`lumora-keys`) reads
+the keyboard and tells Lumora only whether a key was in the left, middle or
+right third, never which one. The "Set up" button in the window installs it.
+Other installs must be able to read `/dev/input`, usually through the `input`
+group. **Think before joining it: afterwards every program you run can see
+everything you type, including passwords.**
 
 ### Flashing lights
 
