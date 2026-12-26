@@ -38,9 +38,10 @@ jobs:
             tar czf "out/$N.tar.gz" "$N"
             python3 tests/e2e.py target/release
             packaging/build-deb.sh
+            packaging/build-bazzite.sh
             sudo apt-get update -q && sudo apt-get install -y -q rpm
             rpmbuild -bb packaging/fedora/lumora.spec --define "_src $PWD" --define "_topdir $PWD/rpm" --define "dist %{nil}"
-            mv ./*.deb rpm/RPMS/x86_64/*.rpm out/
+            mv ./*.deb ./lumora-*-bazzite-x86_64.tar.gz rpm/RPMS/x86_64/*.rpm out/
             cp probe/probe-linux.py probe/probe-windows.ps1 out/
           fi
       - uses: actions/upload-artifact@v4

@@ -36,6 +36,7 @@ Needs a current Rust toolchain. On Linux the build itself needs only a C linker.
     packaging/build-deb.sh                    # Ubuntu package
     cd packaging/arch && makepkg -si          # Arch
     packaging/fedora/lumora.spec              # Fedora, see the comment inside
+    packaging/build-bazzite.sh                # Bazzite, installs into the home folder
     packaging\windows\install.ps1             # Windows, no administrator needed
 
 On Linux, laptop lighting needs membership in the `lumora` group:
